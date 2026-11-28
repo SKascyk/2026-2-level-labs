@@ -88,7 +88,7 @@ class Sentence:
         Returns:
             str: String representation of the sentence.
         """
-        return f"Sentence(text={self._text}, position={self._position})"
+        return f"Sentence(text='{self._text}', position={self._position})"
 
     def get_encoded(self) -> EncodedSentence:
         """
