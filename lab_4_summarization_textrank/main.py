@@ -67,6 +67,10 @@ class Sentence:
             bool: True if both are Sentence instances with the same text and position,
               otherwise False.
         """
+        if self._text == other._text and self._position == other._position:
+            return True
+
+        return False
 
     def __hash__(self) -> int:
         """
@@ -75,6 +79,7 @@ class Sentence:
         Returns:
             int: Hash value based on the text and position.
         """
+        return hash((self._text, self._position))
 
     def __str__(self) -> str:
         """
@@ -128,7 +133,10 @@ class Sentence:
         Args:
             encoded_sentence (EncodedSentence): Encoded sequence of integers.
         """
-        if not isinstance(encoded_sentence, EncodedSentence):
+        if not (
+            isinstance(encoded_sentence, Sequence)
+            and all(isinstance(ident, int) for ident in encoded_sentence)
+        ):
             raise IncorrectArgumentError("Incorrect input value")
 
         self._encoded = encoded_sentence
@@ -140,7 +148,10 @@ class Sentence:
         Args:
             preprocessed_sentence (PreprocessedSentence): Preprocessed sequence of tokens.
         """
-        if not isinstance(preprocessed_sentence, PreprocessedSentence):
+        if not (
+            isinstance(preprocessed_sentence, Sequence)
+            and all(isinstance(sym, str) for sym in preprocessed_sentence)
+        ):
             raise IncorrectArgumentError("Incorrect input value")
 
         self._preprocessed = preprocessed_sentence
@@ -213,6 +224,16 @@ class SentencePreprocessor:
         Args:
             sentences (Sequence[Sentence]): Sequence of sentences to preprocess.
         """
+        if not(
+            isinstance(sentences, Sequence)
+            and all(isinstance(sentence, Sentence) for sentence in sentences)
+        ):
+            raise IncorrectArgumentError("Incorrect input value")
+
+        for sentence in sentences:
+            text = sentence.get_text()
+            preprocessed_text = self.preprocess_text(text)
+            sentence.set_preprocessed(preprocessed_text)
 
     def _remove_stop_words(self, tokens: Sequence[str]) -> tuple[str, ...]:
         """
@@ -242,6 +263,23 @@ class SentencePreprocessor:
         Returns:
             tuple[Sentence, ...]: Sequence of sentences extracted from the text.
         """
+        if not isinstance(text, str):
+            raise IncorrectArgumentError("Incorrect input error")
+
+        edited_text = text.split()
+        sentences = []
+        start = 0
+        for ind, word in enumerate(edited_text):
+            if (
+                word is not edited_text[-1]
+                and word.endswith((".", "!", "?"))
+                and edited_text[ind + 1][0].isupper()
+            ):
+                stop = ind + 1
+                sentences.append(Sentence(" ".join(edited_text[start:stop]), len(sentences)))
+                start = stop
+        sentences.append(Sentence(" ".join(edited_text[start:]), len(sentences)))
+        return tuple(sentences)
 
     def get_sentences(self, text: str) -> tuple[Sentence, ...]:
         """
@@ -253,6 +291,12 @@ class SentencePreprocessor:
         Returns:
             tuple[Sentence, ...]: Sequence of preprocessed sentences extracted from the text.
         """
+        if not isinstance(text, str):
+            raise IncorrectArgumentError("Incorrect input value")
+
+        sentences = self._split_by_sentence(text)
+        self._preprocess_sentences(sentences)
+        return tuple(sentences)
 
     def preprocess_text(self, text: str) -> tuple[str, ...]:
         """
@@ -285,6 +329,9 @@ class SentenceEncoder:
         """
         Initializes the sentence encoder.
         """
+        self._word2id = {}
+        self._id2word = {}
+        self.last = 999
 
     def __str__(self) -> str:
         """
@@ -293,6 +340,7 @@ class SentenceEncoder:
         Returns:
             str: String representation of the encoder.
         """
+        return f"SentenceEncoder(vocabulary_size={len(self._word2id)})"
 
     def _learn_indices(self, tokens: Sequence[str]) -> None:
         """
@@ -301,6 +349,17 @@ class SentenceEncoder:
         Args:
             tokens (Sequence[str]): Sequence of string tokens.
         """
+        if not(
+            isinstance(tokens, Sequence)
+            and all(isinstance(token, str) for token in tokens)
+        ):
+            raise IncorrectArgumentError("Incorrect input value")
+
+        for token in tokens:
+            if token not in self._word2id:
+                self.last += 1
+                self._word2id[token] = self.last
+                self._id2word[self.last] = token
 
     def encode_sentences(self, sentences: Sequence[Sentence]) -> None:
         """
@@ -309,6 +368,17 @@ class SentenceEncoder:
         Args:
             sentences (Sequence[Sentence]): Sequence of sentences to encode.
         """
+        if not(
+            isinstance(sentences, Sequence)
+            and all(isinstance(sentence, Sentence) for sentence in sentences)
+        ):
+            raise IncorrectArgumentError("Incorrect input value")
+
+        for sentence in sentences:
+            preprocessed_sentence = sentence.get_preprocessed()
+            self._learn_indices(preprocessed_sentence)
+            encoded_sentence = tuple(self._word2id[token] for token in preprocessed_sentence)
+            sentence.set_encoded(encoded_sentence)
 
 
 def calculate_similarity(sequence: Sequence, other_sequence: Sequence) -> float:
@@ -322,6 +392,15 @@ def calculate_similarity(sequence: Sequence, other_sequence: Sequence) -> float:
     Returns:
         float: Jaccard similarity score between the two sequences.
     """
+    if not(isinstance(sequence, Sequence) and isinstance(other_sequence, Sequence)):
+        raise IncorrectArgumentError("Incorrect input value")
+
+    if not(sequence and other_sequence):
+        return 0.0
+
+    seq_set = set(sequence)
+    other_seq_set = set(other_sequence)
+    return len(seq_set.intersection(other_seq_set)) / len(seq_set.union(other_seq_set))
 
 
 class TextGraph:
