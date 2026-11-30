@@ -416,6 +416,8 @@ class TextGraph:
         """
         Initializes an empty similarity graph.
         """
+        self._vertices = []
+        self._matrix = []
 
     def __len__(self) -> int:
         """
@@ -424,6 +426,7 @@ class TextGraph:
         Returns:
             int: Number of vertices.
         """
+        return len(self._vertices)
 
     def __str__(self) -> str:
         """
@@ -432,6 +435,7 @@ class TextGraph:
         Returns:
             str: Description of the graph.
         """
+        return f"TextGraph(vertices={len(self._vertices)})"
 
     def _add_edge(self, vertex1: Sentence, vertex2: Sentence) -> None:
         """
@@ -441,6 +445,16 @@ class TextGraph:
             vertex1 (Sentence): First vertex.
             vertex2 (Sentence): Second vertex.
         """
+        if not(isinstance(vertex1, Sentence) and isinstance(vertex2, Sentence)):
+            raise IncorrectArgumentError("Incorrect input value")
+
+        if vertex1 == vertex2:
+            raise TextGraphError
+
+        if vertex1 not in self._vertices:
+            self._add_vertex(vertex1)
+        if vertex2 not in self._vertices:
+            self._add_vertex(vertex2)
 
     def _add_vertex(self, vertex: Sentence) -> None:
         """
@@ -449,6 +463,14 @@ class TextGraph:
         Args:
             vertex (Sentence): Vertex to add to the graph.
         """
+        if not isinstance(vertex, Sentence):
+            raise IncorrectArgumentError("Incorrect input value")
+
+        if vertex not in self._vertices:
+            self._vertices.append(vertex)
+            for row in self._matrix:
+                row.append(0.0)
+            self._matrix.append([0.0] * (len(self._matrix) + 1))
 
     def build(self, sentences: Sequence[Sentence]) -> None:
         """
@@ -488,6 +510,13 @@ class TextGraph:
         Returns:
             float: Similarity score between the two vertices.
         """
+        if not(isinstance(vertex1, Sentence) and isinstance(vertex2, Sentence)):
+            raise IncorrectArgumentError("Incorrect input value")
+
+        if not(vertex1 in self._vertices and vertex2 in self._vertices):
+            raise TextGraphError
+
+        return self._matrix[vertex1._position][vertex2._position]
 
     def get_top_n_sentences(self, n: int) -> tuple[Sentence, ...]:
         """
