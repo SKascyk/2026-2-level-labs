@@ -67,6 +67,9 @@ class Sentence:
             bool: True if both are Sentence instances with the same text and position,
               otherwise False.
         """
+        if not isinstance(other, Sentence):
+            raise IncorrectArgumentError("Incorrect input value")
+
         if self._text == other._text and self._position == other._position:
             return True
 
