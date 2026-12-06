@@ -70,10 +70,7 @@ class Sentence:
         if not isinstance(other, Sentence):
             raise IncorrectArgumentError("Incorrect input value")
 
-        if self._text == other._text and self._position == other._position:
-            return True
-
-        return False
+        return self._text == other.get_text() and self._position == other.get_position()
 
     def __hash__(self) -> int:
         """
@@ -452,13 +449,10 @@ class TextGraph:
             raise IncorrectArgumentError("Incorrect input value")
 
         if vertex1 == vertex2:
-            raise TextGraphError()
+            raise TextGraphError("Identical vertices")
 
-        if vertex1 not in self._vertices:
-            self._add_vertex(vertex1)
-        if vertex2 not in self._vertices:
-            self._add_vertex(vertex2)
-
+        self._add_vertex(vertex1)
+        self._add_vertex(vertex2)
         index1 = self._vertices.index(vertex1)
         index2 = self._vertices.index(vertex2)
         score = calculate_similarity(vertex1.get_encoded(), vertex2.get_encoded())
@@ -489,10 +483,18 @@ class TextGraph:
             sentences (Sequence[Sentence]): Sequence of sentences to add.
         """
         if not(
-            isinstance(sentences, Sequence)
+            (isinstance(sentences, Sequence) and sentences)
             and all(isinstance(sentence, Sentence) for sentence in sentences)
         ):
             raise IncorrectArgumentError("Incorrect input value")
+
+        for sentence in sentences:
+            self._add_vertex(sentence)
+
+        for ind1, sentence1 in enumerate(sentences):
+            for ind2 in range(ind1 + 1, len(sentences)):
+                sentence2 = sentences[ind2]
+                self._add_edge(sentence1, sentence2)
 
     def calculate_inout_score(self, vertex: Sentence) -> int:
         """
@@ -506,6 +508,16 @@ class TextGraph:
         """
         if not isinstance(vertex, Sentence):
             raise IncorrectArgumentError("Incorrect input value")
+
+        if vertex not in self._vertices:
+            raise TextGraphError("Vertex not in the graph")
+
+        index = self._vertices.index(vertex)
+        inout_score = 0
+        for score in self._matrix[index]:
+            if score != 0.0 and score != 1.0:
+                inout_score += 1
+        return inout_score
 
     def get_vertices(self) -> tuple[Sentence, ...]:
         """
@@ -531,7 +543,7 @@ class TextGraph:
             raise IncorrectArgumentError("Incorrect input value")
 
         if not(vertex1 in self._vertices and vertex2 in self._vertices):
-            raise TextGraphError()
+            raise TextGraphError("Not all vertices in the graph")
 
         index1 = self._vertices.index(vertex1)
         index2 = self._vertices.index(vertex2)
@@ -558,7 +570,7 @@ class TextGraph:
             value_sum = sum(self._matrix[ind])
             vertex_scores.append((value_sum, vertex))
 
-        sorted_vertex_scores = sorted(vertex_scores, reverse=True)
+        sorted_vertex_scores = sorted(vertex_scores, key=lambda item: -item[0])
         return tuple(vertex for _, vertex in sorted_vertex_scores[:n])
 
 
@@ -577,6 +589,10 @@ class NaiveSummarizer:
         Args:
             graph (TextGraph): Built graph of encoded sentences.
         """
+        if not isinstance(graph, TextGraph):
+            raise IncorrectArgumentError("Incorrect input value")
+
+        self._graph = graph
 
     def __str__(self) -> str:
         """
@@ -585,6 +601,7 @@ class NaiveSummarizer:
         Returns:
             str: String representation of the summarizer.
         """
+        return f"NaiveSummarizer(graph={self._graph})"
 
     def _get_top_n_sentences(self, n: int) -> tuple[Sentence, ...]:
         """
@@ -596,6 +613,10 @@ class NaiveSummarizer:
         Returns:
             tuple[Sentence, ...]: Top n sentences with the highest significance scores.
         """
+        if not(isinstance(n, int) and n > 0):
+            raise IncorrectArgumentError("Incorrect input value")
+
+        return self._graph.get_top_n_sentences(n)
 
     def summarize(self, n_sentences: int) -> str:
         """
@@ -607,6 +628,12 @@ class NaiveSummarizer:
         Returns:
             str: Selected sentences in source order.
         """
+        if not isinstance(n_sentences, int):
+            raise IncorrectArgumentError("Incorrect input value")
+
+        top_sentences = self._get_top_n_sentences(n_sentences)
+        sorted_sentences = sorted(top_sentences, key=lambda sentence: sentence.get_position())
+        return "\n".join(sentence.get_text() for sentence in sorted_sentences)
 
 
 class TextRankSummarizer(NaiveSummarizer):
@@ -627,6 +654,11 @@ class TextRankSummarizer(NaiveSummarizer):
         Args:
             graph (TextGraph): Built graph of encoded sentences.
         """
+        super().__init__(graph)
+        self._damping_factor = 0.85
+        self._convergence_threshold = 0.0001
+        self._max_iter = 50
+        self._scores = {}
 
     def __len__(self) -> int:
         """
@@ -635,6 +667,7 @@ class TextRankSummarizer(NaiveSummarizer):
         Returns:
             int: Number of vertices in the graph.
         """
+        return len(self._scores)
 
     def __str__(self) -> str:
         """
@@ -643,6 +676,13 @@ class TextRankSummarizer(NaiveSummarizer):
         Returns:
             str: String representation of the TextRank summarizer.
         """
+        return(
+            "TextRankSummarizer("
+            f"graph={self._graph}, "
+            f"damping_factor={self._damping_factor}, "
+            f"convergence_threshold={self._convergence_threshold}, "
+            f"max_iter={self._max_iter})"
+        )
 
     def _get_top_n_sentences(self, n: int) -> tuple[Sentence, ...]:
         """
@@ -654,6 +694,11 @@ class TextRankSummarizer(NaiveSummarizer):
         Returns:
             tuple[Sentence, ...]: Top n sentences with the highest significance scores.
         """
+        if not(isinstance(n, int) and n > 0):
+            raise IncorrectArgumentError("Incorrect input value")
+
+        sorted_vertex_scores = sorted(self._scores, key=lambda vertex: -self._scores[vertex])
+        return tuple(sorted_vertex_scores[:n])
 
     def _update_vertex_score(
         self,
@@ -669,8 +714,44 @@ class TextRankSummarizer(NaiveSummarizer):
             incidental_vertices (Sequence[Sentence]): Vertices related to the sentence.
             current_scores (dict[Sentence, float]): Current scores of all vertices.
         """
+        if not(
+            isinstance(vertex, Sentence)
+            and isinstance(incidental_vertices, Sequence)
+            and all(isinstance(inc_ver, Sentence) for inc_ver in incidental_vertices)
+            and (isinstance(current_scores, dict) and current_scores)
+            and all(
+                isinstance(sentence, Sentence) and isinstance(score, float)
+                for sentence, score in current_scores.items()
+            )
+        ):
+            raise IncorrectArgumentError("Incorrect input value")
+
+        raw_score = 0.0
+        for inc_ver in incidental_vertices:
+            inout_score = self._graph.calculate_inout_score(inc_ver)
+            raw_score += current_scores[inc_ver] / inout_score
+        final_score = (1 - self._damping_factor) + self._damping_factor * raw_score
+        self._scores[vertex] = final_score
 
     def train(self) -> None:
         """
         Iteratively calculates significance scores for all vertices until convergence.
         """
+        vertices = self._graph.get_vertices()
+        self._scores.update({vertex: 1.0 for vertex in vertices})
+        for _ in range(self._max_iter):
+            prev_score = self._scores.copy()
+            for vertex1 in vertices:
+                incidental_vertices = [
+                    vertex2
+                    for vertex2 in vertices
+                    if vertex1 != vertex2
+                    and self._graph.get_similarity_score(vertex1, vertex2) != 0.0
+                ]
+                self._update_vertex_score(vertex1, incidental_vertices, prev_score)
+            difference = sum(
+                abs(self._scores[vertex] - prev_score[vertex])
+                for vertex in vertices
+            )
+            if difference <= self._convergence_threshold:
+                break
