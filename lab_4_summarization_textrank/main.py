@@ -515,7 +515,7 @@ class TextGraph:
         index = self._vertices.index(vertex)
         inout_score = 0
         for score in self._matrix[index]:
-            if score != 0.0 and score != 1.0:
+            if score not in (0.0, 1.0):
                 inout_score += 1
         return inout_score
 
