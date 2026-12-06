@@ -53,8 +53,8 @@ class Sentence:
 
         self._text = text
         self._position = position
-        self._preprocessed = tuple()
-        self._encoded = tuple()
+        self._preprocessed: tuple[str, ...] = ()
+        self._encoded: tuple[int, ...] = ()
 
     def __eq__(self, other: object) -> bool:
         """
@@ -329,8 +329,8 @@ class SentenceEncoder:
         """
         Initializes the sentence encoder.
         """
-        self._word2id = {}
-        self._id2word = {}
+        self._word2id: dict[str, int] = {}
+        self._id2word: dict[int, str] = {}
         self.last = 999
 
     def __str__(self) -> str:
@@ -416,8 +416,8 @@ class TextGraph:
         """
         Initializes an empty similarity graph.
         """
-        self._vertices = []
-        self._matrix = []
+        self._vertices: list[Sentence] = []
+        self._matrix: list[list[float]] = []
 
     def __len__(self) -> int:
         """
@@ -658,7 +658,7 @@ class TextRankSummarizer(NaiveSummarizer):
         self._damping_factor = 0.85
         self._convergence_threshold = 0.0001
         self._max_iter = 50
-        self._scores = {}
+        self._scores: dict[Sentence, float] = {}
 
     def __len__(self) -> int:
         """
