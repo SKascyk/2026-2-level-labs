@@ -53,8 +53,8 @@ class Sentence:
 
         self._text = text
         self._position = position
-        self._preprocessed = ()
-        self._encoded = ()
+        self._preprocessed = tuple()
+        self._encoded = tuple()
 
     def __eq__(self, other: object) -> bool:
         """
